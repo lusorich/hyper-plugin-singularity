@@ -39,7 +39,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     /** Return full API rows instead of the compact shape. @default false */
     raw?: boolean;
 }): Promise<any[]> {
-    const spec = KINDS[opts?.what];
+    const spec = Object.hasOwn(KINDS, opts?.what) ? KINDS[opts.what] : undefined;
     if (!spec) throw new Error(`singularity.list: what must be one of ${Object.keys(KINDS).join(", ")}`);
     const q: Record<string, any> = {};
     if (opts.parent && spec.parent) q[spec.parent] = opts.parent;
@@ -48,7 +48,9 @@ export default async function (ctx: Context, _session: Session | null, opts: {
         if (opts.from) q["date.gte"] = opts.from;
         if (opts.to) q["date.lte"] = opts.to;
     } else if (opts.from || opts.to) throw new Error("singularity.list: from/to apply to habitProgress only");
-    const rows = (await ctx.fns.singularity.listAll({ resource: spec.resource, query: q })).items.filter((r: any) => !r.removed);
+    const rows = (await ctx.fns.singularity.listAll({ resource: spec.resource, query: q })).items;
     if (opts.raw) return rows;
+    // A habit mark may come as a date-time (the UTC instant of a local midnight): name its local day, as focus does.
+    if (opts.what === "habitProgress") for (const r of rows) if (/T/.test(String(r.date ?? ""))) r.date = (await ctx.fns.singularity.time({ value: r.date })).date;
     return Promise.all(rows.map((item: any) => ctx.fns.singularity.compact({ kind: spec.kind, item })));
 }

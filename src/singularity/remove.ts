@@ -23,7 +23,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     /** Must be `true`, and only after the person explicitly agreed. @default false */
     confirm?: boolean;
 }): Promise<{ entity: string; id: string; deleted: true }> {
-    const path = PATHS[opts?.entity];
+    const path = Object.hasOwn(PATHS, opts?.entity) ? PATHS[opts.entity] : undefined;
     if (!path) throw new Error(`singularity.remove: entity must be one of ${Object.keys(PATHS).join(", ")}`);
     await ctx.fns.singularity.checkId({ entity: opts.entity, id: opts.id, field: "singularity.remove: id" });
     if (opts.confirm !== true) throw new Error(`singularity.remove deletes ${opts.entity} ${opts.id}; tell the person what will be deleted, ask, and repeat with confirm: true only after a clear yes`);

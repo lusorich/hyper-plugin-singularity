@@ -46,12 +46,14 @@ describe("singularity.api", () => {
 });
 
 describe("singularity.api deletion guard", () => {
-    const refused = async (opts: any) => {
+    // `why` names the refusal that must happen, so a refusal for another reason does not pass the test.
+    const CONFIRM = /deletes data; ask the person first/, BULK = /repeat with bulk: true/, PATH = /path must look like/;
+    const refused = async (opts: any, why: RegExp = CONFIRM) => {
         stub = stubFetch({});
         let tokenRead = false;
         const ctx = fakeCtx();
         ctx.fns.secrets.get = async () => { tokenRead = true; return "test-token-abc"; };
-        await expect(ctx.fns.singularity.api(opts)).rejects.toThrow(/confirm: true|bulk: true|path/);
+        await expect(ctx.fns.singularity.api(opts)).rejects.toThrow(why);
         expect(tokenRead).toBe(false);
         expect(stub.calls.length).toBe(0);
     };
@@ -70,13 +72,18 @@ describe("singularity.api deletion guard", () => {
         await refused({ method: "POST", path: "/v2/%62atch" });
     });
     test("a collection DELETE needs bulk even with confirm", async () => {
-        await refused({ method: "DELETE", path: "/v2/time-stat", confirm: true });
+        await refused({ method: "DELETE", path: "/v2/time-stat", confirm: true }, BULK);
     });
     test("a batch is checked operation by operation", async () => {
-        await refused({ method: "POST", path: "/v2/batch", confirm: true, body: { operations: [{ method: "DELETE", path: "/v2/time-stat" }] } });
-        await refused({ method: "POST", path: "/v2/batch", confirm: true, body: { operations: [{ method: "DELETE", path: "/v2//Time-Stat/" }] } });
-        await refused({ method: "POST", path: "/v2/batch", confirm: true, body: { operations: [{ method: "GET", path: "https://evil.example/v2/task" }] } });
+        await refused({ method: "POST", path: "/v2/batch", confirm: true, body: { operations: [{ method: "DELETE", path: "/v2/time-stat" }] } }, BULK);
+        await refused({ method: "POST", path: "/v2/batch", confirm: true, body: { operations: [{ method: "DELETE", path: "/v2//Time-Stat/" }] } }, BULK);
+        await refused({ method: "POST", path: "/v2/batch", confirm: true, body: { operations: [{ method: "GET", path: "https://evil.example/v2/task" }] } }, PATH);
         await refused({ method: "PATCH", path: "/v2/habit/HB-1", body: { status: 3 } });
+    });
+    test("redirects are never followed with the token", async () => {
+        stub = stubFetch({ "GET /v2/tag": Response.json({ tags: [] }) });
+        await fakeCtx().fns.singularity.api({ path: "/v2/tag" });
+        expect(stub.calls[0]!.redirect).toBe("error");
     });
     test("unsafe paths are refused", async () => {
         stub = stubFetch({});

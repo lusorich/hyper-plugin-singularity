@@ -23,6 +23,7 @@ describe("task writes", () => {
         await expect(s.updateTask({ id: "T-1", journalDate: "2026-01-01" } as any)).rejects.toThrow("cannot be set");
         await expect(s.updateTask({ id: "T-1", showInBasket: true } as any)).rejects.toThrow("cannot be set");
         await expect(s.updateTask({ id: "T-1", colour: "red" } as any)).rejects.toThrow("unknown task field");
+        await expect(s.updateTask({ id: "T-1", projectId: "P-2" } as any)).rejects.toThrow("singularity.moveTask");
         await expect(s.createTask({ title: "x", priority: "urgent" } as any)).rejects.toThrow("priority");
         expect(stub.calls.length).toBe(0);
     });
@@ -73,6 +74,18 @@ describe("projects, habits, time, checklist", () => {
         expect(stub.calls[2]!.body).toEqual({ habit: "HB-1", date: "2026-03-05", progress: 2 });
         expect(`${stub.calls[4]!.method} ${stub.calls[4]!.url.pathname}`).toBe("POST /v2/habit-progress");
         expect(stub.calls[4]!.body).toEqual({ habit: "HB-1", date: "2026-03-06", progress: 1 });
+    });
+
+    test("markHabit never patches a record of another habit or day; a title shared by two habits is ambiguous", async () => {
+        stub = stubFetch({
+            "GET /v2/habit": Response.json({ habits: [{ id: "HB-1", title: "Run" }, { id: "HB-2", title: "Read" }, { id: "HB-3", title: "Read" }, { id: "HB-4", title: "Run", status: 3 }], pagination: { total: 4 } }),
+            "GET /v2/habit-progress": Response.json({ progressRecords: [{ id: "HP-9", habit: "HB-2", date: "2026-03-05" }, { id: "HP-8", habit: "HB-1", date: "2026-03-04" }] }),
+            "POST /v2/habit-progress": echo,
+        });
+        const s = fakeCtx({ tz: "UTC" }).fns.singularity;
+        await s.markHabit({ habit: "run", date: "2026-03-05" });
+        expect(stub.calls.map(c => c.method)).toEqual(["GET", "GET", "POST"]);
+        await expect(s.markHabit({ habit: "read" })).rejects.toThrow("2 habits are titled");
     });
 
     test("logTime builds a stopwatch entry and enforces the API limits", async () => {

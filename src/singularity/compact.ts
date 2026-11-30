@@ -12,10 +12,10 @@ function iso(ms: unknown): string | null {
     return String(ms);
 }
 
-function noteText(note: unknown): string | null {
+function noteText(note: unknown, limit = 500): string | null {
     const text = fullNoteText(note);
     // Compact rows stay small; singularity.task with raw: true returns the whole note.
-    return text && text.length > 500 ? `${text.slice(0, 500)}…` : text;
+    return text && limit > 0 && text.length > limit ? `${text.slice(0, limit)}…` : text;
 }
 
 function fullNoteText(note: unknown): string | null {
@@ -36,6 +36,7 @@ function fullNoteText(note: unknown): string | null {
  *
  * @param opts.kind Row kind: project, taskGroup, task, habit, habitProgress, tag, checklistItem or timeStat.
  * @param opts.item Raw row as returned by the Singularity API.
+ * @param opts.noteLimit Characters of a note kept before it is cut; 0 keeps the whole note. @default 500 @minimum 0
  * @returns The compact row; null and empty fields are dropped.
  */
 export default function (_ctx: Context, _session: Session | null, opts: {
@@ -43,12 +44,15 @@ export default function (_ctx: Context, _session: Session | null, opts: {
     kind: "project" | "taskGroup" | "task" | "habit" | "habitProgress" | "tag" | "checklistItem" | "timeStat";
     /** Raw row as returned by the Singularity API. */
     item: Record<string, any>;
+    /** Characters of a note kept before it is cut; 0 keeps the whole note. @default 500 @minimum 0 */
+    noteLimit?: number;
 }): Record<string, unknown> {
     const x = opts.item ?? {};
+    const limit = Math.max(0, Math.trunc(Number(opts.noteLimit ?? 500)) || 0);
     let out: Record<string, unknown>;
     switch (opts.kind) {
         case "project":
-            out = { id: x.id, title: x.title, emoji: x.emoji, parent: x.parent, archived: x.journalDate ? true : undefined, inBasket: x.deleteDate ? true : undefined, note: noteText(x.note), modified: iso(x.modificatedDate) };
+            out = { id: x.id, title: x.title, emoji: x.emoji, parent: x.parent, archived: x.journalDate ? true : undefined, inBasket: x.deleteDate ? true : undefined, note: noteText(x.note, limit), modified: iso(x.modificatedDate) };
             break;
         case "taskGroup":
             out = { id: x.id, title: x.title || (x.fake ? "(base)" : ""), projectId: x.parent, base: x.fake || undefined };
@@ -60,7 +64,7 @@ export default function (_ctx: Context, _session: Session | null, opts: {
                 recurring: x.recurrence ? true : undefined, instanceOf: x.recurrenceGeneratorId,
                 archived: x.journalDate ? true : undefined, closedAt: x.journalDate || undefined, inBasket: x.deleteDate ? true : undefined,
                 tags: Array.isArray(x.tags) && x.tags.length ? x.tags : undefined, minutes: x.timeLength || undefined,
-                note: noteText(x.note), modified: iso(x.modificatedDate),
+                note: noteText(x.note, limit), modified: iso(x.modificatedDate),
             };
             break;
         case "habit":

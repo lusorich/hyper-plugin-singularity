@@ -31,7 +31,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     const o = opts ?? ({} as any);
     if (o.id !== undefined) await ctx.fns.singularity.checkId({ entity: "timeStat", id: o.id, field: "singularity.logTime: id" });
     if (o.taskId !== undefined) await ctx.fns.singularity.checkId({ entity: "task", id: o.taskId, field: "singularity.logTime: taskId" });
-    if (o.source !== undefined && !(o.source in LIMIT)) throw new Error("singularity.logTime: source must be stopwatch or pomodoro");
+    if (o.source !== undefined && !Object.hasOwn(LIMIT, o.source)) throw new Error("singularity.logTime: source must be stopwatch or pomodoro");
     const seconds = o.seconds ?? (o.minutes !== undefined ? Math.round(Number(o.minutes) * 60) : undefined);
     let source = o.source ?? (o.id ? undefined : "stopwatch");
     if (o.id && !source && (o.seconds !== undefined || o.minutes !== undefined)) {

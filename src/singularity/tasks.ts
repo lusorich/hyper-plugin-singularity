@@ -23,7 +23,7 @@
  * @param opts.limit Maximum tasks returned. @default 200 @minimum 1 @maximum 5000
  * @param opts.raw Return full API rows instead of the compact shape. @default false
  * @param opts.groupRecurring Fold the occurrences of one recurring task into one row. @default true
- * @returns The tasks and the number that matched before `limit`.
+ * @returns The tasks, the number that matched before `limit`, and `truncated: true` when the server list was cut.
  */
 export default async function (ctx: Context, _session: Session | null, opts: {
     /** today (planned before tomorrow), onlyToday, overdue (planned before today) or inbox (no project, no parent). */
@@ -48,7 +48,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     raw?: boolean;
     /** Fold the occurrences of one recurring task into one row. @default true */
     groupRecurring?: boolean;
-} = {}): Promise<{ tasks: any[]; matched: number }> {
+} = {}): Promise<{ tasks: any[]; matched: number; truncated?: true }> {
     const q: Record<string, any> = { "deleteDate.isSet": false };
     const status = opts.status ?? (opts.view ? "open" : undefined);
     if (status) q["checked.eq"] = { open: 0, done: 1, cancelled: 2 }[status];
@@ -69,16 +69,18 @@ export default async function (ctx: Context, _session: Session | null, opts: {
         q["parent.isSet"] = false;
     } else if (opts.view) throw new Error(`singularity.tasks: unknown view ${opts.view}`);
 
-    let rows = (await ctx.fns.singularity.listAll({ resource: "task", query: q })).items;
-    rows = rows.filter((t: any) => !t.removed && !t.deleteDate && (archived || !t.journalDate));
+    const page = await ctx.fns.singularity.listAll({ resource: "task", query: q });
+    const more = page.truncated ? { truncated: true as const } : {};
+    let rows = page.items;
+    rows = rows.filter((t: any) => !t.deleteDate && (archived || !t.journalDate));
     if (opts.query) {
         const needle = opts.query.toLowerCase();
-        const text = async (t: any) => `${t.title ?? ""}\n${(await ctx.fns.singularity.compact({ kind: "task", item: { note: t.note } })).note ?? ""}`.toLowerCase();
+        const text = async (t: any) => `${t.title ?? ""}\n${(await ctx.fns.singularity.compact({ kind: "task", item: { note: t.note }, noteLimit: 0 })).note ?? ""}`.toLowerCase();
         const hits = await Promise.all(rows.map(async (t: any) => (await text(t)).includes(needle)));
         rows = rows.filter((_: any, i: number) => hits[i]);
     }
     const limit = Math.min(Math.max(Math.trunc(Number(opts.limit ?? 200)), 1), 5000);
-    if (opts.raw) return { tasks: rows.slice(0, limit), matched: rows.length };
+    if (opts.raw) return { tasks: rows.slice(0, limit), matched: rows.length, ...more };
 
     const compact = await Promise.all(rows.map((item: any) => ctx.fns.singularity.compact({ kind: "task", item })));
     let list: any[] = compact;
@@ -102,5 +104,5 @@ export default async function (ctx: Context, _session: Session | null, opts: {
         }
         for (const g of bySeries.values()) if (g.occurrences === 1) { delete g.occurrences; delete g.firstStart; delete g.lastStart; }
     }
-    return { tasks: list.slice(0, limit), matched: list.length };
+    return { tasks: list.slice(0, limit), matched: list.length, ...more };
 }

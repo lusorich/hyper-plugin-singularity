@@ -81,6 +81,14 @@ describe("singularity.list, task, timeStats", () => {
         expect((await s.tasks({ view: "inbox", query: "PAY" })).matched).toBe(1);
         expect((await s.tasks({ view: "inbox", groupRecurring: false })).matched).toBe(3);
     });
+
+    test("text search reads the whole note, past the 500 characters a compact row keeps", async () => {
+        const note = JSON.stringify([{ insert: `${"x".repeat(800)} needle-at-the-end\n` }]);
+        stub = stubFetch({ "GET /v2/task": page("tasks", [{ id: "T-long", title: "Long", checked: 0, note }]) });
+        const r = await fakeCtx().fns.singularity.tasks({ view: "inbox", query: "needle-at-the-end" });
+        expect(r.matched).toBe(1);
+        expect(String(r.tasks[0].note).length).toBe(501);
+    });
     test("habit progress uses progressRecords and calendar days", async () => {
         stub = stubFetch({ "GET /v2/habit-progress": page("progressRecords", [{ id: "1", habit: "HB-1", date: "2026-03-05T00:00:00.000Z", progress: 1 }]) });
         const r = await fakeCtx({ tz: "UTC" }).fns.singularity.list({ what: "habitProgress", parent: "HB-1", from: "2026-03-01", to: "2026-03-07" });

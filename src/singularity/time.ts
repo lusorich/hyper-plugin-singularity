@@ -22,12 +22,19 @@ function shiftDay(day: string, days: number): string {
     return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);
 }
 
-function localMidnight(day: string, tz: string): number {
+function utcDay(day: string): number {
     const [y, m, d] = day.split("-").map(Number);
-    const guess = Date.UTC(y!, m! - 1, d!);
+    return Date.UTC(y!, m! - 1, d!);
+}
+
+function localWall(day: string, msOfDay: number, tz: string): number {
+    const guess = utcDay(day) + msOfDay;
     const first = guess - offsetMs(tz, guess);
-    const second = guess - offsetMs(tz, first);
-    return second;
+    return guess - offsetMs(tz, first);
+}
+
+function localMidnight(day: string, tz: string): number {
+    return localWall(day, 0, tz);
 }
 
 /**
@@ -61,16 +68,23 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     if (!raw) { instant = Date.now(); day = localDate(instant, tz); }
     else if (DAY_RE.test(raw)) day = raw;
     else {
-        const at = Date.parse(raw);
+        // A wall-clock time without an offset (`2026-12-01T10:00`) is read in the Singularity timezone, not the
+        // machine's.
+        const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(raw);
+        const at = m
+            ? localWall(m[1]!, ((Number(m[2]) * 60 + Number(m[3])) * 60 + Number(m[4] ?? 0)) * 1000 + Number((m[5] ?? "0").padEnd(3, "0")), tz)
+            : Date.parse(raw);
         if (Number.isNaN(at)) throw new Error(`singularity.time: not a date: ${raw}`);
         instant = at;
         day = localDate(at, tz);
     }
+    // `2026-02-30` must not roll over into March.
+    if (shiftDay(day, 0) !== day) throw new Error(`singularity.time: no such day: ${day}`);
     if (opts.addDays) {
-        // Keep the local wall-clock time across a DST change: shift by the distance between the two local midnights.
-        const from = localMidnight(day, tz);
+        // Keep the local wall-clock time across a DST change: the same clock time on the shifted local day.
+        const clock = instant == null ? 0 : instant + offsetMs(tz, instant) - utcDay(day);
         day = shiftDay(day, Math.trunc(opts.addDays));
-        if (instant != null) instant += localMidnight(day, tz) - from;
+        if (instant != null) instant = localWall(day, clock, tz);
     }
     const start = localMidnight(day, tz);
     const end = localMidnight(shiftDay(day, 1), tz);

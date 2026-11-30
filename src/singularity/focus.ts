@@ -35,7 +35,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     const closedIn = (checked: number) => t.listAll({ resource: "task", query: { ...allTasks, "checked.eq": checked, "journalDate.gte": first.start, "journalDate.lt": last.end } });
     const [timeStats, tasks, projects, closed, cancelled, overdue, habits, habitProgress] = await Promise.all([
         t.listAll({ resource: "time-stat", query: { "date.gte": first.start, "date.lt": last.end } }),
-        t.listAll({ resource: "task", query: { ...allTasks, fields: "id,title,projectId,parent,recurrenceGeneratorId,start,journalDate,deleteDate,checked" } }),
+        t.listAll({ resource: "task", includeRemoved: true, query: { ...allTasks, fields: "id,title,projectId,parent,recurrenceGeneratorId,start,journalDate,deleteDate,checked" } }),
         t.listAll({ resource: "project", query: { includeArchived: true } }),
         closedIn(1),
         closedIn(2),

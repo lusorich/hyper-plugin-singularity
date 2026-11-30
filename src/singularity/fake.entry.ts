@@ -4,7 +4,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-export type Recorded = { method: string; url: URL; headers: Headers; body: any };
+export type Recorded = { method: string; url: URL; headers: Headers; body: any; redirect?: string };
 export type Reply = Response | ((req: Recorded) => Response | Promise<Response>);
 
 export function fakeCtx(opts: { token?: string | null; tz?: string; env?: Record<string, string> } = {}) {
@@ -15,7 +15,11 @@ export function fakeCtx(opts: { token?: string | null; tz?: string; env?: Record
         fns: {
             singularity: ns,
             secrets: {
-                get: async () => opts.token === undefined ? "test-token-abc" : opts.token,
+                // Only the plugin's declared secret has a value, so a read of any other reference fails the test.
+                get: async ({ ref }: { ref: string }) => {
+                    if (ref !== "secret://singularity/api-token") throw new Error(`fake ctx: unexpected secret ${ref}`);
+                    return opts.token === undefined ? "test-token-abc" : opts.token;
+                },
                 resolve: async () => { throw new Error("secrets.resolve must not be used"); },
             },
             settings: {
@@ -43,7 +47,7 @@ export function stubFetch(routes: Record<string, Reply | Reply[]>) {
     globalThis.fetch = (async (input: any, init?: any) => {
         const req = new Request(input, init);
         const text = init?.body ? String(init.body) : "";
-        const rec: Recorded = { method: req.method, url: new URL(req.url), headers: req.headers, body: text ? JSON.parse(text) : undefined };
+        const rec: Recorded = { method: req.method, url: new URL(req.url), headers: req.headers, body: text ? JSON.parse(text) : undefined, redirect: init?.redirect };
         calls.push(rec);
         const key = `${rec.method} ${rec.url.pathname}`;
         const q = queues[key];

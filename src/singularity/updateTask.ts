@@ -42,6 +42,8 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     deferred?: boolean;
 }): Promise<Record<string, unknown>> {
     const { id, ...fields } = opts ?? ({} as any);
+    // Moving to another project or section changes more than one field on the server: it has its own endpoint.
+    for (const k of ["projectId", "groupId"]) if (k in fields) throw new Error(`singularity.updateTask: ${k} cannot be changed here; use singularity.moveTask`);
     await ctx.fns.singularity.checkId({ entity: "task", id: id, field: "singularity.updateTask: id" });
     const body = await ctx.fns.singularity.taskBody({ fields });
     if (!Object.keys(body).length) throw new Error("singularity.updateTask: nothing to change");

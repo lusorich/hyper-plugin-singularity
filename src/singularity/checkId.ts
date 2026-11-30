@@ -20,7 +20,7 @@ export default function (_ctx: Context, _session: Session | null, opts: {
     /** Function name for the error message, e.g. `singularity.moveTask: projectId`. */
     field: string;
 }): string {
-    const prefix = PREFIX[opts.entity];
+    const prefix = Object.hasOwn(PREFIX, opts.entity) ? PREFIX[opts.entity] : undefined;
     if (prefix === undefined) throw new Error(`singularity.checkId: unknown entity ${opts.entity}`);
     const id = String(opts.id ?? "");
     if (!id.startsWith(prefix) || !/^[\w-]+$/.test(id) || id.length <= prefix.length)

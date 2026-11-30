@@ -132,6 +132,8 @@ export default async function (ctx: Context, _session: Session | null, opts: {
                 headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}) },
                 body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
                 signal: AbortSignal.timeout(timeoutMs),
+                // Never follow a redirect with the token attached.
+                redirect: "error",
             });
         } catch (e) {
             if (attempt < attempts) { await Bun.sleep(200 * 2 ** (attempt - 1)); continue; }
