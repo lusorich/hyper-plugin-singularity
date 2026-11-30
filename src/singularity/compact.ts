@@ -23,7 +23,7 @@ function noteText(note: unknown): string | null {
 }
 
 /**
- * Converts one raw Singularity row into the compact shape returned by the plugin's read functions.
+ * Internal helper of the singularity plugin: converts one raw Singularity row into the compact shape returned by the plugin's read functions.
  *
  * Tasks get readable `priority`/`status`, a plain-text `note` and ISO `modified`; time entries get `seconds`
  * and `source`; habit progress gets `progress` as done/skip/empty. Other kinds keep id, title and their main links.

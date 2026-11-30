@@ -18,7 +18,12 @@ export function fakeCtx(opts: { token?: string | null; tz?: string; env?: Record
                 get: async () => opts.token === undefined ? "test-token-abc" : opts.token,
                 resolve: async () => { throw new Error("secrets.resolve must not be used"); },
             },
-            settings: { getString: async ({ fallback }: any) => opts.tz ?? fallback },
+            settings: {
+                getString: async ({ module, key, fallback }: any) => {
+                    if (module !== "singularity" || key !== "timezone") throw new Error(`fake ctx: unexpected setting ${module}.${key}`);
+                    return opts.tz ?? fallback;
+                },
+            },
         },
     };
     for (const file of readdirSync(import.meta.dir)) {

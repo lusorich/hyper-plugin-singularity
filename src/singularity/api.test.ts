@@ -39,7 +39,7 @@ describe("singularity.api", () => {
         expect(stub.calls[0]!.body).toEqual({ title: "x" });
     });
 
-    test("404 with an empty body returns null for 204", async () => {
+    test("204 No Content returns null", async () => {
         stub = stubFetch({ "DELETE /v2/task/T-1": new Response(null, { status: 204 }) });
         expect(await fakeCtx().fns.singularity.api({ method: "DELETE", path: "/v2/task/T-1", confirm: true })).toBeNull();
     });
@@ -106,9 +106,23 @@ describe("singularity.api errors and retries", () => {
         await expect(fakeCtx({ token: null }).fns.singularity.api({ path: "/v2/task" })).rejects.toThrow("secret://singularity/api-token");
     });
 
-    test("the SINGULARITY_API_TOKEN env var wins over the secret", async () => {
+    test("the token comes only from the declared secret, never from env", async () => {
         stub = stubFetch({ "GET /v2/tag": Response.json({ tags: [] }) });
         await fakeCtx({ env: { SINGULARITY_API_TOKEN: "env-token" } }).fns.singularity.api({ path: "/v2/tag" });
-        expect(stub.calls[0]!.headers.get("authorization")).toBe("Bearer env-token");
+        expect(stub.calls[0]!.headers.get("authorization")).toBe("Bearer test-token-abc");
+    });
+
+    test("a failing secret store gives a clear error without details", async () => {
+        stub = stubFetch({});
+        const ctx = fakeCtx();
+        ctx.fns.secrets.get = async () => { throw new Error("vault locked: secret-detail"); };
+        const err = await ctx.fns.singularity.api({ path: "/v2/task" }).catch((e: Error) => e);
+        expect(err.message).toContain("could not be read");
+        expect(err.message).not.toContain("secret-detail");
+    });
+
+    test("a 404 becomes an error with the API message", async () => {
+        stub = stubFetch({});
+        await expect(fakeCtx().fns.singularity.api({ path: "/v2/task/T-x" })).rejects.toThrow("404");
     });
 });

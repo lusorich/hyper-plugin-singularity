@@ -85,6 +85,13 @@ describe("projects, habits, time, checklist", () => {
         await expect(s.logTime({ taskId: "T-1", minutes: 10 })).rejects.toThrow("required");
     });
 
+    test("logTime changes only the given fields of an existing entry", async () => {
+        stub = stubFetch({ "PATCH /v2/time-stat/TS-1": (req) => Response.json({ id: "TS-1", relatedTaskId: "T-1", ...req.body }) });
+        await fakeCtx({ tz: "UTC" }).fns.singularity.logTime({ id: "TS-1", minutes: 30 });
+        expect(stub.calls[0]!.body).toEqual({ secondsPassed: 1800 });
+        await expect(fakeCtx().fns.singularity.logTime({ id: "T-1", minutes: 5 })).rejects.toThrow("timeStat id");
+    });
+
     test("checklist adds an item and checks / unchecks one", async () => {
         stub = stubFetch({ "POST /v2/checklist-item": echo, "POST /v2/checklist-item/C-1/uncheck": new Response(null, { status: 204 }) });
         const s = fakeCtx().fns.singularity;
@@ -102,8 +109,8 @@ describe("singularity.remove", () => {
     });
     test("checks the id prefix for the entity", async () => {
         stub = stubFetch({});
-        await expect(fakeCtx().fns.singularity.remove({ entity: "project", id: "T-1", confirm: true })).rejects.toThrow("not a project id");
-        await expect(fakeCtx().fns.singularity.remove({ entity: "timeStat", id: "", confirm: true })).rejects.toThrow("not a timeStat id");
+        await expect(fakeCtx().fns.singularity.remove({ entity: "project", id: "T-1", confirm: true })).rejects.toThrow("must be a project id");
+        await expect(fakeCtx().fns.singularity.remove({ entity: "timeStat", id: "", confirm: true })).rejects.toThrow("must be a timeStat id");
         expect(stub.calls.length).toBe(0);
     });
     test("deletes one object with confirm", async () => {

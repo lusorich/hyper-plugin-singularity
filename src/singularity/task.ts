@@ -13,7 +13,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     /** Return the full API row instead of the compact shape. @default false */
     raw?: boolean;
 }): Promise<Record<string, any>> {
-    if (!/^T-[\w-]+$/.test(String(opts?.id ?? ""))) throw new Error("singularity.task: id must be a task id (T-…)");
+    await ctx.fns.singularity.checkId({ entity: "task", id: opts?.id, field: "singularity.task: id" });
     const [row, checklist] = await Promise.all([
         ctx.fns.singularity.api({ path: `/v2/task/${opts.id}` }),
         ctx.fns.singularity.list({ what: "checklist", parent: opts.id, raw: opts.raw }),

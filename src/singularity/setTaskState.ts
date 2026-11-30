@@ -17,9 +17,9 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     /** Task id (`T-…`). */
     id: string;
     /** complete, uncomplete, cancel, completeToday, archive or unarchive. */
-    action: keyof typeof ACTIONS;
+    action: "complete" | "uncomplete" | "cancel" | "completeToday" | "archive" | "unarchive";
 }): Promise<Record<string, unknown>> {
-    if (!/^T-[\w-]+$/.test(String(opts?.id ?? ""))) throw new Error("singularity.setTaskState: id must be a task id (T-…)");
+    await ctx.fns.singularity.checkId({ entity: "task", id: opts?.id, field: "singularity.setTaskState: id" });
     const step = ACTIONS[opts.action];
     if (!step) throw new Error(`singularity.setTaskState: action must be one of ${Object.keys(ACTIONS).join(", ")}`);
     const row = await ctx.fns.singularity.api({ method: "POST", path: `/v2/task/${opts.id}/${step}`, ...(step === "archive" ? { body: {} } : {}) });

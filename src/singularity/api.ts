@@ -60,7 +60,7 @@ function movesToBasket(body: unknown): boolean {
  */
 export default async function (ctx: Context, _session: Session | null, opts: {
     /** HTTP method. @default GET */
-    method?: "GET" | "POST" | "PATCH" | "DELETE" | "get" | "post" | "patch" | "delete";
+    method?: "GET" | "POST" | "PATCH" | "DELETE";
     /** API path such as `/v2/task` or `/v2/task/T-123/complete`. */
     path: string;
     /** Query parameters; arrays become comma-separated lists, null/undefined are omitted. */
@@ -98,7 +98,9 @@ export default async function (ctx: Context, _session: Session | null, opts: {
         url.searchParams.set(key, v);
     }
 
-    const token = String(ctx.env?.SINGULARITY_API_TOKEN ?? "").trim() || await ctx.fns.secrets.get({ ref: TOKEN_REF }).catch(() => null);
+    let token: string | null = null;
+    try { token = String(await ctx.fns.secrets.get({ ref: TOKEN_REF }) ?? "").trim() || null; }
+    catch { throw new Error(`singularity.api: the API token at ${TOKEN_REF} could not be read`); }
     if (!token) throw new Error(`Singularity API token is not configured; save it to ${TOKEN_REF} (plugin settings page)`);
     const scrub = (s: string) => s.split(token).join("***");
 

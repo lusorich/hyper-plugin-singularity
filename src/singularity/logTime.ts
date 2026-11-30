@@ -29,8 +29,8 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     source?: "stopwatch" | "pomodoro";
 }): Promise<Record<string, unknown>> {
     const o = opts ?? ({} as any);
-    if (o.id !== undefined && !/^TS-[\w-]+$/.test(String(o.id))) throw new Error("singularity.logTime: id must be a time entry id (TS-…)");
-    if (o.taskId !== undefined && !/^T-[\w-]+$/.test(String(o.taskId))) throw new Error("singularity.logTime: taskId must be a task id (T-…)");
+    if (o.id !== undefined) await ctx.fns.singularity.checkId({ entity: "timeStat", id: o.id, field: "singularity.logTime: id" });
+    if (o.taskId !== undefined) await ctx.fns.singularity.checkId({ entity: "task", id: o.taskId, field: "singularity.logTime: taskId" });
     if (o.source !== undefined && !(o.source in LIMIT)) throw new Error("singularity.logTime: source must be stopwatch or pomodoro");
     const seconds = o.seconds ?? (o.minutes !== undefined ? Math.round(Number(o.minutes) * 60) : undefined);
     const source = o.source ?? (o.id ? undefined : "stopwatch");
@@ -42,8 +42,9 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     const body: Record<string, unknown> = {};
     if (o.taskId) body.relatedTaskId = o.taskId;
     if (o.start) body.start = (await ctx.fns.singularity.time({ value: o.start })).instant;
-    if (seconds !== undefined) { body.secondsPassed = seconds; body.source = source === "pomodoro" ? 0 : 1; }
-    else if (source) body.source = source === "pomodoro" ? 0 : 1;
+    if (seconds !== undefined) body.secondsPassed = seconds;
+    // On update an omitted source stays as it is, so changing a pomodoro's length keeps it a pomodoro.
+    if (source) body.source = source === "pomodoro" ? 0 : 1;
     if (!o.id) {
         if (!body.relatedTaskId || !body.start || body.secondsPassed === undefined) throw new Error("singularity.logTime: taskId, start and minutes (or seconds) are required to create an entry");
     } else if (!Object.keys(body).length) throw new Error("singularity.logTime: nothing to change");

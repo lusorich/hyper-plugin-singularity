@@ -17,10 +17,10 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     /** New parent task id (`T-…`) to make it a subtask. */
     parent?: string;
 }): Promise<Record<string, unknown>> {
-    if (!/^T-[\w-]+$/.test(String(opts?.id ?? ""))) throw new Error("singularity.moveTask: id must be a task id (T-…)");
-    if (!/^P-[\w-]+$/.test(String(opts.projectId ?? ""))) throw new Error("singularity.moveTask: projectId must be a project id (P-…)");
-    if (opts.groupId && !/^Q-/.test(opts.groupId)) throw new Error("singularity.moveTask: groupId must start with Q-");
-    if (opts.parent && !/^T-/.test(opts.parent)) throw new Error("singularity.moveTask: parent must start with T-");
+    await ctx.fns.singularity.checkId({ entity: "task", id: opts?.id, field: "singularity.moveTask: id" });
+    await ctx.fns.singularity.checkId({ entity: "project", id: opts.projectId, field: "singularity.moveTask: projectId" });
+    if (opts.groupId !== undefined) await ctx.fns.singularity.checkId({ entity: "taskGroup", id: opts.groupId, field: "singularity.moveTask: groupId" });
+    if (opts.parent !== undefined) await ctx.fns.singularity.checkId({ entity: "task", id: opts.parent, field: "singularity.moveTask: parent" });
     const body: Record<string, string> = { projectId: opts.projectId };
     if (opts.groupId) body.groupId = opts.groupId;
     if (opts.parent) body.parent = opts.parent;

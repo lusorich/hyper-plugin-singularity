@@ -13,8 +13,8 @@
  * @param opts.projectId Only tasks of this project (`P-…`).
  * @param opts.tag Tag id (`A-…`) or tag title.
  * @param opts.from Planned start on or after this day or instant.
- * @param opts.to Planned start before this day or instant (a day means the start of that day).
- * @param opts.status open, done or cancelled. @default open for views, any otherwise
+ * @param opts.to Planned start on or before this day (inclusive), or before this instant.
+ * @param opts.status open, done or cancelled. Omitted: open for a view, any status otherwise.
  * @param opts.includeArchived Include archived tasks and past recurring instances. @default false
  * @param opts.query Case-insensitive text matched against title and note.
  * @param opts.limit Maximum tasks returned. @default 200 @minimum 1 @maximum 5000
@@ -30,9 +30,9 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     tag?: string;
     /** Planned start on or after this day or instant. */
     from?: string;
-    /** Planned start before this day or instant (a day means the start of that day). */
+    /** Planned start on or before this day (inclusive), or before this instant. */
     to?: string;
-    /** open, done or cancelled. @default open for views, any otherwise */
+    /** open, done or cancelled. Omitted: open for a view, any status otherwise. */
     status?: "open" | "done" | "cancelled";
     /** Include archived tasks and past recurring instances. @default false */
     includeArchived?: boolean;
@@ -49,17 +49,8 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     if (opts.includeArchived) { q.includeArchived = true; q.includeAllRecurrenceInstances = true; }
     if (opts.projectId) q["projectId.eq"] = opts.projectId;
     if (opts.from) q["start.gte"] = opts.from;
-    if (opts.to) q["start.lt"] = opts.to;
-    if (opts.tag) {
-        let id = opts.tag;
-        if (!/^A-/.test(id)) {
-            const tags = (await ctx.fns.singularity.listAll({ resource: "tag" })).items;
-            const hit = tags.find((t: any) => String(t.title).toLowerCase() === opts.tag!.toLowerCase());
-            if (!hit) throw new Error(`singularity.tasks: no tag titled "${opts.tag}"`);
-            id = hit.id;
-        }
-        q["tags.in"] = id;
-    }
+    if (opts.to) q["start.lt"] = /^\d{4}-\d{2}-\d{2}$/.test(opts.to) ? (await ctx.fns.singularity.time({ value: opts.to })).end : opts.to;
+    if (opts.tag) q["tags.in"] = (await ctx.fns.singularity.resolveId({ kind: "tag", values: [opts.tag] }))[0];
     if (opts.view === "today" || opts.view === "onlyToday" || opts.view === "overdue") {
         const today = await ctx.fns.singularity.time({});
         if (opts.view === "today") q["start.lt"] = today.end;

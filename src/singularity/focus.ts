@@ -6,14 +6,14 @@
  * Time comes from finished timer entries (pomodoro and stopwatch); recurring task instances are attributed to
  * their series and project. Days are local days in the `singularity.timezone` setting. Read-only.
  *
- * @param opts.from First day `YYYY-MM-DD`, inclusive. @default 6 days before `to`
- * @param opts.to Last day `YYYY-MM-DD`, inclusive. @default today
+ * @param opts.from First day `YYYY-MM-DD`, inclusive. Omitted: 6 days before `to`.
+ * @param opts.to Last day `YYYY-MM-DD`, inclusive. Omitted: today.
  * @returns period, time (hours, byProject with share %, byTask), closed, overdue and habits.
  */
 export default async function (ctx: Context, _session: Session | null, opts: {
-    /** First day `YYYY-MM-DD`, inclusive. @default 6 days before `to` */
+    /** First day `YYYY-MM-DD`, inclusive. Omitted: 6 days before `to`. */
     from?: string;
-    /** Last day `YYYY-MM-DD`, inclusive. @default today */
+    /** Last day `YYYY-MM-DD`, inclusive. Omitted: today. */
     to?: string;
 } = {}) {
     const t = ctx.fns.singularity;
@@ -21,10 +21,12 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     const first = await t.time({ value: opts.from ?? last.date, addDays: opts.from ? 0 : -6 });
     if (first.start > last.start) throw new Error("singularity.focus: from is after to");
     const now = await t.time({});
+    // Calendar days need no timezone arithmetic: step the date in UTC.
     const days: string[] = [];
-    for (let d = first.date; d <= last.date && d <= now.date && days.length < 400;) {
-        days.push(d);
-        d = (await t.time({ value: d, addDays: 1 })).date;
+    for (let d = new Date(`${first.date}T00:00:00Z`); days.length < 400; d.setUTCDate(d.getUTCDate() + 1)) {
+        const day = d.toISOString().slice(0, 10);
+        if (day > last.date || day > now.date) break;
+        days.push(day);
     }
 
     const allTasks = { includeArchived: true, includeAllRecurrenceInstances: true, "deleteDate.isSet": false };
@@ -45,7 +47,8 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     const known = new Map(tasks.items.map((x: any) => [x.id, x]));
     // An entry may point at a task the list did not return (deleted parent, server filter): read it by id.
     const missing = [...new Set(timeStats.items.map((s: any) => s.relatedTaskId).filter((id: any) => id && !known.has(id)))].slice(0, 50) as string[];
-    const extra = await Promise.all(missing.map(id => t.api({ path: `/v2/task/${id}` }).catch(() => null)));
+    let lookupFailed = 0;
+    const extra = await Promise.all(missing.map(id => t.api({ path: `/v2/task/${id}` }).catch(() => { lookupFailed++; return null; })));
     for (const x of extra) if (x?.id) known.set(x.id, x);
 
     const truncated = [timeStats, tasks, closed, overdue].some(r => r.truncated);
@@ -55,5 +58,9 @@ export default async function (ctx: Context, _session: Session | null, opts: {
         closed: closed.items.filter(inPeriod), overdue: overdue.items,
         habits: habits.items, habitProgress: habitProgress.items,
     });
-    return truncated ? { ...report, warning: "some lists hit the 10000-row cap; totals may be incomplete" } : report;
+    const warnings = [
+        ...(truncated ? ["some lists hit the 10000-row cap; totals may be incomplete"] : []),
+        ...(lookupFailed ? [`${lookupFailed} task(s) of time entries could not be read (deleted?); their time is unattributed`] : []),
+    ];
+    return warnings.length ? { ...report, warning: warnings.join("; ") } : report;
 }

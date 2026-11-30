@@ -27,7 +27,7 @@ const KINDS = {
  */
 export default async function (ctx: Context, _session: Session | null, opts: {
     /** projects, taskGroups, habits, habitProgress, tags or checklist. */
-    what: keyof typeof KINDS;
+    what: "projects" | "taskGroups" | "habits" | "habitProgress" | "tags" | "checklist";
     /** Parent id: project of task groups (`P-…`), habit of progress (`HB-…`), task of checklist items (`T-…`), parent project or tag. */
     parent?: string;
     /** habitProgress only: first day, inclusive. */

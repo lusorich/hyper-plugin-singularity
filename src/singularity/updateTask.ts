@@ -42,7 +42,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     deferred?: boolean;
 }): Promise<Record<string, unknown>> {
     const { id, ...fields } = opts ?? ({} as any);
-    if (!/^T-[\w-]+$/.test(String(id ?? ""))) throw new Error("singularity.updateTask: id must be a task id (T-…)");
+    await ctx.fns.singularity.checkId({ entity: "task", id: id, field: "singularity.updateTask: id" });
     const body = await ctx.fns.singularity.taskBody({ fields });
     if (!Object.keys(body).length) throw new Error("singularity.updateTask: nothing to change");
     const row = await ctx.fns.singularity.api({ method: "PATCH", path: `/v2/task/${id}`, body });

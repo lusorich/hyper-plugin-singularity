@@ -19,16 +19,16 @@ tasks, projects, sections, tags, habits, checklists and time-tracking entries, p
 
 ## What to use
 
-- Where did my time go / what did I do this week → `singularity.focus({ from?, to? })`
-  (hours per project and task with share %, closed tasks, overdue tasks, habits done / skipped / missed).
-- Task lists → `singularity.tasks({ view: "today" | "onlyToday" | "overdue" | "inbox", projectId?, tag?, from?, to?, status?, query? })`;
-  one task with its checklist → `singularity.task({ id })`.
-- Other lists → `singularity.list({ what: "projects" | "taskGroups" | "habits" | "habitProgress" | "tags" | "checklist", parent? })`.
-- Time entries → `singularity.timeStats({ from, to, taskId? })`.
-- Changes (run at once): `createTask`, `updateTask`, `setTaskState` (complete, uncomplete, cancel,
-  completeToday, archive, unarchive), `moveTask`, `saveProject`, `archiveProject`, `markHabit`,
-  `logTime`, `checklist`.
-- Anything else → `singularity.api({ method, path, query, body })` with the same safety rules.
+- Where did my time go / what did I do this week → .
+- What's on today, what's overdue, what's in the inbox, find a task → ; one task → .
+- Projects, sections, habits and their marks, tags, checklists → .
+- Time entries of a period or a task → .
+- Create or change → , ,  (complete, cancel, archive…), ,
+  , , , , .
+- Delete →  (see below).
+- Anything else → , with the same safety rules.
+
+Options and their meaning are in each function's documentation ().
 
 ## Safety: deleting needs a yes
 

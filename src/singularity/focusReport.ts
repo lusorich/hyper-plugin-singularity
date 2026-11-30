@@ -3,7 +3,7 @@
 type Row = Record<string, any>;
 
 /**
- * Aggregates already-loaded Singularity data into a focus report: time per project and task, closed tasks,
+ * Internal helper of singularity.focus: aggregates already-loaded Singularity data into a focus report: time per project and task, closed tasks,
  * overdue tasks and habit days. Pure: it reads nothing and is what singularity.focus calls after loading.
  *
  * Time entries are attributed through their task (recurring instances included) to its project, or to its
