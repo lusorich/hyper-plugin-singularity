@@ -30,7 +30,7 @@ describe("task writes", () => {
     test("updateTask patches only the given fields", async () => {
         stub = stubFetch({ "PATCH /v2/task/T-1": echo });
         await fakeCtx().fns.singularity.updateTask({ id: "T-1", title: "Renamed", note: null });
-        expect(stub.calls[0]!.body).toEqual({ title: "Renamed", note: null });
+        expect(stub.calls[0]!.body).toEqual({ title: "Renamed", note: "" });
     });
 
     test("setTaskState posts to the action endpoint; moveTask sends projectId and groupId", async () => {
@@ -86,9 +86,13 @@ describe("projects, habits, time, checklist", () => {
     });
 
     test("logTime changes only the given fields of an existing entry", async () => {
-        stub = stubFetch({ "PATCH /v2/time-stat/TS-1": (req) => Response.json({ id: "TS-1", relatedTaskId: "T-1", ...req.body }) });
+        stub = stubFetch({
+            "GET /v2/time-stat/TS-1": Response.json({ id: "TS-1", source: 0, secondsPassed: 1500 }),
+            "PATCH /v2/time-stat/TS-1": (req) => Response.json({ id: "TS-1", relatedTaskId: "T-1", ...req.body }),
+        });
         await fakeCtx({ tz: "UTC" }).fns.singularity.logTime({ id: "TS-1", minutes: 30 });
-        expect(stub.calls[0]!.body).toEqual({ secondsPassed: 1800 });
+        expect(stub.calls[1]!.body).toEqual({ secondsPassed: 1800 });
+        await expect(fakeCtx().fns.singularity.logTime({ id: "TS-1", minutes: 150 })).rejects.toThrow("pomodoro entry is at most 2 h");
         await expect(fakeCtx().fns.singularity.logTime({ id: "T-1", minutes: 5 })).rejects.toThrow("timeStat id");
     });
 

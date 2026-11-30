@@ -66,7 +66,12 @@ export default async function (ctx: Context, _session: Session | null, opts: {
         instant = at;
         day = localDate(at, tz);
     }
-    if (opts.addDays) { day = shiftDay(day, Math.trunc(opts.addDays)); if (instant != null) instant += Math.trunc(opts.addDays) * 86_400_000; }
+    if (opts.addDays) {
+        // Keep the local wall-clock time across a DST change: shift by the distance between the two local midnights.
+        const from = localMidnight(day, tz);
+        day = shiftDay(day, Math.trunc(opts.addDays));
+        if (instant != null) instant += localMidnight(day, tz) - from;
+    }
     const start = localMidnight(day, tz);
     const end = localMidnight(shiftDay(day, 1), tz);
     return { date: day, start: new Date(start).toISOString(), end: new Date(end).toISOString(), instant: new Date(instant ?? start).toISOString(), tz };

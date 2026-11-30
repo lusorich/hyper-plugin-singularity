@@ -33,7 +33,12 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     if (o.taskId !== undefined) await ctx.fns.singularity.checkId({ entity: "task", id: o.taskId, field: "singularity.logTime: taskId" });
     if (o.source !== undefined && !(o.source in LIMIT)) throw new Error("singularity.logTime: source must be stopwatch or pomodoro");
     const seconds = o.seconds ?? (o.minutes !== undefined ? Math.round(Number(o.minutes) * 60) : undefined);
-    const source = o.source ?? (o.id ? undefined : "stopwatch");
+    let source = o.source ?? (o.id ? undefined : "stopwatch");
+    if (o.id && !source && (o.seconds !== undefined || o.minutes !== undefined)) {
+        // The cap depends on the entry's own source, which the caller did not repeat.
+        const cur = await ctx.fns.singularity.api({ path: `/v2/time-stat/${o.id}` });
+        source = cur?.source === 0 ? "pomodoro" : "stopwatch";
+    }
     if (seconds !== undefined) {
         if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("singularity.logTime: duration must be positive");
         const cap = LIMIT[source ?? "stopwatch"];
@@ -43,8 +48,8 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     if (o.taskId) body.relatedTaskId = o.taskId;
     if (o.start) body.start = (await ctx.fns.singularity.time({ value: o.start })).instant;
     if (seconds !== undefined) body.secondsPassed = seconds;
-    // On update an omitted source stays as it is, so changing a pomodoro's length keeps it a pomodoro.
-    if (source) body.source = source === "pomodoro" ? 0 : 1;
+    // Only an explicit source is sent on update, so changing a pomodoro's length keeps it a pomodoro.
+    if (o.source || !o.id) body.source = source === "pomodoro" ? 0 : 1;
     if (!o.id) {
         if (!body.relatedTaskId || !body.start || body.secondsPassed === undefined) throw new Error("singularity.logTime: taskId, start and minutes (or seconds) are required to create an entry");
     } else if (!Object.keys(body).length) throw new Error("singularity.logTime: nothing to change");

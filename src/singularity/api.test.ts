@@ -51,7 +51,7 @@ describe("singularity.api deletion guard", () => {
         let tokenRead = false;
         const ctx = fakeCtx();
         ctx.fns.secrets.get = async () => { tokenRead = true; return "test-token-abc"; };
-        await expect(ctx.fns.singularity.api(opts)).rejects.toThrow(/confirm: true|bulk: true/);
+        await expect(ctx.fns.singularity.api(opts)).rejects.toThrow(/confirm: true|bulk: true|path/);
         expect(tokenRead).toBe(false);
         expect(stub.calls.length).toBe(0);
     };
@@ -71,6 +71,12 @@ describe("singularity.api deletion guard", () => {
     });
     test("a collection DELETE needs bulk even with confirm", async () => {
         await refused({ method: "DELETE", path: "/v2/time-stat", confirm: true });
+    });
+    test("a batch is checked operation by operation", async () => {
+        await refused({ method: "POST", path: "/v2/batch", confirm: true, body: { operations: [{ method: "DELETE", path: "/v2/time-stat" }] } });
+        await refused({ method: "POST", path: "/v2/batch", confirm: true, body: { operations: [{ method: "DELETE", path: "/v2//Time-Stat/" }] } });
+        await refused({ method: "POST", path: "/v2/batch", confirm: true, body: { operations: [{ method: "GET", path: "https://evil.example/v2/task" }] } });
+        await refused({ method: "PATCH", path: "/v2/habit/HB-1", body: { status: 3 } });
     });
     test("unsafe paths are refused", async () => {
         stub = stubFetch({});

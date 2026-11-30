@@ -53,6 +53,28 @@ test("focusReport attributes time through instances and parents, and separates s
     expect(r.habits).toEqual([{ habitId: "HB-run", habit: "Run", done: 1, skipped: 1, missed: 1, missedDays: ["2026-03-11"] }]);
 });
 
+test("focusReport folds instances without their series, groups repeated overdue occurrences and caps lists", async () => {
+    const base = input();
+    const r = await fakeCtx().fns.singularity.focusReport({
+        ...base, top: 1,
+        tasks: base.tasks.filter(t => t.id !== "T-ser"),
+        overdue: [
+            { id: "T-d-20260301", title: "Daily", recurrenceGeneratorId: "T-d", start: "2026-03-01T00:00:00Z" },
+            { id: "T-d-20260302", title: "Daily", recurrenceGeneratorId: "T-d", start: "2026-03-02T00:00:00Z" },
+            { id: "T-old", title: "Taxes" },
+        ],
+        cancelled: [{ id: "T-c", title: "Dropped" }],
+        habits: [{ id: "HB-run", title: "Run" }, { id: "HB-paused", title: "Paused", status: 1 }],
+    });
+    expect(r.time.byTask.length).toBe(1);
+    expect(r.time.tasksWithTime).toBe(5);
+    const all = await fakeCtx().fns.singularity.focusReport({ ...base, tasks: base.tasks.filter(t => t.id !== "T-ser") });
+    expect(all.time.byTask.find((x: any) => x.task === "Serbian")).toMatchObject({ taskId: "T-ser", hours: 1, entries: 2 });
+    expect(r.overdue).toEqual({ count: 3, tasks: [{ id: "T-d", title: "Daily", project: "(no project)", start: "2026-03-01T00:00:00Z", times: 2 }] });
+    expect(r.closed.cancelled).toBe(1);
+    expect(r.habits.map((h: any) => h.habitId)).toEqual(["HB-run"]);
+});
+
 test("focus loads archived instances and the period's entries, then reports", async () => {
     const lists: Record<string, any[]> = {
         "time-stat": [{ id: "TS-1", relatedTaskId: "T-a-20260309", secondsPassed: 3600, start: "2026-03-09T10:00:00Z" }],

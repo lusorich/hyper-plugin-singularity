@@ -7,7 +7,7 @@
  * @param opts.title Project title (required when creating).
  * @param opts.note Plain-text description; null clears it.
  * @param opts.emoji Emoji shown before the title.
- * @param opts.color Project color as Singularity names it.
+ * @param opts.color Project color as hex `#RRGGBB`.
  * @param opts.parent Parent project id (`P-…`) for a subproject.
  * @param opts.start Planned start day.
  * @param opts.end Planned end day.
@@ -22,7 +22,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     note?: string | null;
     /** Emoji shown before the title. */
     emoji?: string;
-    /** Project color as Singularity names it. */
+    /** Project color as hex `#RRGGBB`. */
     color?: string;
     /** Parent project id (`P-…`) for a subproject. */
     parent?: string;
@@ -37,6 +37,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     if (id === undefined && !String(f.title ?? "").trim()) throw new Error("singularity.saveProject: title is required to create a project");
     if (f.parent !== undefined) await ctx.fns.singularity.checkId({ entity: "project", id: f.parent, field: "singularity.saveProject: parent" });
     const body: Record<string, unknown> = {};
+    if (f.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(f.color))) throw new Error("singularity.saveProject: color must be hex #RRGGBB");
     for (const k of ["title", "emoji", "color", "parent"] as const) if (f[k] !== undefined) body[k] = f[k];
     if (f.note !== undefined) body.note = await ctx.fns.singularity.noteDelta({ text: f.note });
     for (const k of ["start", "end"] as const) if (f[k]) body[k] = (await ctx.fns.singularity.time({ value: f[k] })).instant;

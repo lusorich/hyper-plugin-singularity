@@ -7,7 +7,10 @@
  *
  * Use `view` for the everyday lists (today, onlyToday, overdue, inbox), `projectId`/`tag`/`from`/`to` to narrow,
  * and `query` for a case-insensitive text search in title and note (the API has no full-text search).
- * Archived tasks — including past instances of recurring tasks — are hidden unless `includeArchived` is set.
+ * Archived tasks are hidden unless `includeArchived` is set; done and cancelled tasks are archived by Singularity,
+ * so `status: "done" | "cancelled"` searches the archive by itself. Open occurrences of one recurring task
+ * (`T-<uuid>-YYYYMMDD`, e.g. a daily habit missed for weeks) are folded into one row with `occurrences`,
+ * `firstStart` and `lastStart`, unless `groupRecurring: false` or `raw`.
  *
  * @param opts.view today (planned before tomorrow), onlyToday, overdue (planned before today) or inbox (no project, no parent).
  * @param opts.projectId Only tasks of this project (`P-…`).
@@ -19,6 +22,7 @@
  * @param opts.query Case-insensitive text matched against title and note.
  * @param opts.limit Maximum tasks returned. @default 200 @minimum 1 @maximum 5000
  * @param opts.raw Return full API rows instead of the compact shape. @default false
+ * @param opts.groupRecurring Fold the occurrences of one recurring task into one row. @default true
  * @returns The tasks and the number that matched before `limit`.
  */
 export default async function (ctx: Context, _session: Session | null, opts: {
@@ -42,11 +46,15 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     limit?: number;
     /** Return full API rows instead of the compact shape. @default false */
     raw?: boolean;
+    /** Fold the occurrences of one recurring task into one row. @default true */
+    groupRecurring?: boolean;
 } = {}): Promise<{ tasks: any[]; matched: number }> {
     const q: Record<string, any> = { "deleteDate.isSet": false };
     const status = opts.status ?? (opts.view ? "open" : undefined);
     if (status) q["checked.eq"] = { open: 0, done: 1, cancelled: 2 }[status];
-    if (opts.includeArchived) { q.includeArchived = true; q.includeAllRecurrenceInstances = true; }
+    // Completing or cancelling archives a task, so closed tasks live only in the archive.
+    const archived = !!opts.includeArchived || status === "done" || status === "cancelled";
+    if (archived) { q.includeArchived = true; q.includeAllRecurrenceInstances = true; }
     if (opts.projectId) q["projectId.eq"] = opts.projectId;
     if (opts.from) q["start.gte"] = opts.from;
     if (opts.to) q["start.lt"] = /^\d{4}-\d{2}-\d{2}$/.test(opts.to) ? (await ctx.fns.singularity.time({ value: opts.to })).end : opts.to;
@@ -62,16 +70,37 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     } else if (opts.view) throw new Error(`singularity.tasks: unknown view ${opts.view}`);
 
     let rows = (await ctx.fns.singularity.listAll({ resource: "task", query: q })).items;
-    // The server keeps archived instances out by default; a view must also never show archived or basket rows.
-    rows = rows.filter((t: any) => !t.removed && !t.deleteDate && (opts.includeArchived || !t.journalDate));
+    rows = rows.filter((t: any) => !t.removed && !t.deleteDate && (archived || !t.journalDate));
     if (opts.query) {
         const needle = opts.query.toLowerCase();
-        rows = rows.filter((t: any) => `${t.title ?? ""}\n${t.note ?? ""}`.toLowerCase().includes(needle));
+        const text = async (t: any) => `${t.title ?? ""}\n${(await ctx.fns.singularity.compact({ kind: "task", item: { note: t.note } })).note ?? ""}`.toLowerCase();
+        const hits = await Promise.all(rows.map(async (t: any) => (await text(t)).includes(needle)));
+        rows = rows.filter((_: any, i: number) => hits[i]);
     }
     const limit = Math.min(Math.max(Math.trunc(Number(opts.limit ?? 200)), 1), 5000);
-    const out = rows.slice(0, limit);
-    return {
-        tasks: opts.raw ? out : await Promise.all(out.map((item: any) => ctx.fns.singularity.compact({ kind: "task", item }))),
-        matched: rows.length,
-    };
+    if (opts.raw) return { tasks: rows.slice(0, limit), matched: rows.length };
+
+    const compact = await Promise.all(rows.map((item: any) => ctx.fns.singularity.compact({ kind: "task", item })));
+    let list: any[] = compact;
+    if (opts.groupRecurring !== false) {
+        // One row per recurring task: the first occurrence keeps its place, later ones only extend the range.
+        const bySeries = new Map<string, any>();
+        list = [];
+        for (const t of compact) {
+            const series = t.instanceOf as string | undefined;
+            if (!series) { list.push(t); continue; }
+            const g = bySeries.get(series);
+            if (!g) {
+                const row = { ...t, occurrences: 1, firstStart: t.start, lastStart: t.start };
+                bySeries.set(series, row);
+                list.push(row);
+            } else {
+                g.occurrences++;
+                if (t.start && (!g.firstStart || t.start < g.firstStart)) g.firstStart = t.start;
+                if (t.start && (!g.lastStart || t.start > g.lastStart)) { g.lastStart = t.start; g.id = t.id; g.start = t.start; }
+            }
+        }
+        for (const g of bySeries.values()) if (g.occurrences === 1) { delete g.occurrences; delete g.firstStart; delete g.lastStart; }
+    }
+    return { tasks: list.slice(0, limit), matched: list.length };
 }

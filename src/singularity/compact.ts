@@ -13,6 +13,12 @@ function iso(ms: unknown): string | null {
 }
 
 function noteText(note: unknown): string | null {
+    const text = fullNoteText(note);
+    // Compact rows stay small; singularity.task with raw: true returns the whole note.
+    return text && text.length > 500 ? `${text.slice(0, 500)}…` : text;
+}
+
+function fullNoteText(note: unknown): string | null {
     if (note == null || note === "") return null;
     try {
         const ops = JSON.parse(String(note));
@@ -52,7 +58,7 @@ export default function (_ctx: Context, _session: Session | null, opts: {
                 id: x.id, title: x.title, status: CHECKED[x.checked as 0 | 1 | 2] ?? x.checked, priority: PRIORITY[x.priority as 0 | 1 | 2] ?? x.priority,
                 projectId: x.projectId, parent: x.parent, group: x.group, start: x.start, deadline: x.deadline,
                 recurring: x.recurrence ? true : undefined, instanceOf: x.recurrenceGeneratorId,
-                archived: x.journalDate || undefined, inBasket: x.deleteDate ? true : undefined,
+                archived: x.journalDate ? true : undefined, closedAt: x.journalDate || undefined, inBasket: x.deleteDate ? true : undefined,
                 tags: Array.isArray(x.tags) && x.tags.length ? x.tags : undefined, minutes: x.timeLength || undefined,
                 note: noteText(x.note), modified: iso(x.modificatedDate),
             };

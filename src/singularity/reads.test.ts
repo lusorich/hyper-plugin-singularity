@@ -59,6 +59,28 @@ describe("singularity.tasks", () => {
 });
 
 describe("singularity.list, task, timeStats", () => {
+    test("done tasks are searched in the archive (completing archives a task)", async () => {
+        stub = stubFetch({ "GET /v2/task": page("tasks", [{ id: "T-1", title: "Done", checked: 1, journalDate: "2026-03-09T18:00:00Z" }]) });
+        const r = await fakeCtx().fns.singularity.tasks({ status: "done" });
+        const p = stub.calls[0]!.url.searchParams;
+        expect([p.get("includeArchived"), p.get("checked.eq")]).toEqual(["true", "1"]);
+        expect(r.tasks).toEqual([{ id: "T-1", title: "Done", status: "done", archived: true, closedAt: "2026-03-09T18:00:00Z" }]);
+    });
+
+    test("open occurrences of one recurring task fold into one row; text search reads the note text, not its JSON", async () => {
+        stub = stubFetch({ "GET /v2/task": page("tasks", [
+            { id: "T-s-20260301", title: "Serbian", checked: 0, recurrenceGeneratorId: "T-s", start: "2026-03-01T00:00:00Z" },
+            { id: "T-x", title: "Taxes", checked: 0, note: '[{"insert":"pay\\n"}]' },
+            { id: "T-s-20260303", title: "Serbian", checked: 0, recurrenceGeneratorId: "T-s", start: "2026-03-03T00:00:00Z" },
+        ]) });
+        const s = fakeCtx().fns.singularity;
+        const r = await s.tasks({ view: "inbox" });
+        expect(r.matched).toBe(2);
+        expect(r.tasks[0]).toMatchObject({ id: "T-s-20260303", instanceOf: "T-s", occurrences: 2, firstStart: "2026-03-01T00:00:00Z", lastStart: "2026-03-03T00:00:00Z" });
+        expect((await s.tasks({ view: "inbox", query: "insert" })).matched).toBe(0);
+        expect((await s.tasks({ view: "inbox", query: "PAY" })).matched).toBe(1);
+        expect((await s.tasks({ view: "inbox", groupRecurring: false })).matched).toBe(3);
+    });
     test("habit progress uses progressRecords and calendar days", async () => {
         stub = stubFetch({ "GET /v2/habit-progress": page("progressRecords", [{ id: "1", habit: "HB-1", date: "2026-03-05T00:00:00.000Z", progress: 1 }]) });
         const r = await fakeCtx({ tz: "UTC" }).fns.singularity.list({ what: "habitProgress", parent: "HB-1", from: "2026-03-01", to: "2026-03-07" });

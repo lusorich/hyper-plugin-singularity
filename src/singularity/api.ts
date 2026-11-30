@@ -35,7 +35,23 @@ function normalizePath(raw: string): string {
 function movesToBasket(body: unknown): boolean {
     if (!body || typeof body !== "object") return false;
     const b = body as Record<string, unknown>;
-    return (b.deleteDate != null && b.deleteDate !== "") || b.showInBasket === true;
+    // Habit status 3 is DELETED; `removed` is the server's own deletion flag.
+    return (b.deleteDate != null && b.deleteDate !== "") || b.showInBasket === true || b.removed === true || b.status === 3;
+}
+
+// A batch carries its own operations; each one is checked like a direct call, so a batch cannot smuggle a
+// collection DELETE or a foreign path past the guard.
+function batchNeedsBulk(body: unknown): boolean {
+    const ops = (body as any)?.operations ?? (Array.isArray(body) ? body : null);
+    if (ops == null) return false;
+    if (!Array.isArray(ops)) throw new Error("singularity.api: batch body must have an operations array");
+    let bulk = false;
+    for (const op of ops) {
+        const p = normalizePath(op?.path ?? op?.url ?? "");
+        if (p.split("/").slice(2)[0] === "batch") throw new Error("singularity.api: a batch cannot contain a batch");
+        if (String(op?.method ?? "").toUpperCase() === "DELETE" && p.split("/").length === 3) bulk = true;
+    }
+    return bulk;
 }
 
 /**
@@ -80,11 +96,13 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     const segments = path.split("/").slice(2);
     const resource = segments[0]!;
 
-    const deletion = method === "DELETE" || resource === "batch" || movesToBasket(opts.body);
+    const deletion = method === "DELETE" || resource === "batch" || movesToBasket(opts.body)
+        || (Array.isArray((opts.body as any)?.operations) && (opts.body as any).operations.some((op: any) => movesToBasket(op?.body ?? op?.data)));
     if (deletion && opts.confirm !== true)
         throw new Error(`singularity.api: ${method} ${path} deletes data; ask the person first, then repeat with confirm: true`);
-    if (method === "DELETE" && segments.length === 1 && opts.bulk !== true)
-        throw new Error(`singularity.api: DELETE ${path} without an id deletes everything matching the filters; repeat with bulk: true and confirm: true only if that is really intended`);
+    const bulkDelete = (method === "DELETE" && segments.length === 1) || (resource === "batch" && batchNeedsBulk(opts.body));
+    if (bulkDelete && opts.bulk !== true)
+        throw new Error(`singularity.api: ${method} ${path} deletes everything matching filters (a DELETE without an id); repeat with bulk: true and confirm: true only if that is really intended`);
 
     const url = new URL(BASE + path);
     for (const [key, value] of Object.entries(opts.query ?? {})) {
