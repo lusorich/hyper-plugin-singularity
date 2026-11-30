@@ -13,9 +13,14 @@
     "icon": "ph-check-square-offset",
     "optional": true,
     "description": "Read and change SingularityApp tasks, projects, habits, checklists and time entries, and report where time and effort went in a period, with deletions gated by explicit confirmation.",
-    "domains": ["api.singularity-app.com", "singularity-app.com"],
+    "domains": [
+      "api.singularity-app.com",
+      "singularity-app.com"
+    ],
     "configuration": {
-      "settings": ["singularity.timezone"],
+      "settings": [
+        "singularity.timezone"
+      ],
       "secrets": [
         {
           "name": "apiToken",
@@ -26,5 +31,8 @@
         }
       ]
     }
+  },
+  "scripts": {
+    "test": "bun ${HYPER_CODE:-../hyper-code}/script/plugin-test.ts ."
   }
 }
