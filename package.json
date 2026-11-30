@@ -1,0 +1,30 @@
+{
+  "name": "singularity",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lusorich/singularity"
+  },
+  "procs": {
+    "src": "src",
+    "label": "Singularity",
+    "icon": "ph-check-square-offset",
+    "optional": true,
+    "description": "Read and change SingularityApp tasks, projects, habits, checklists and time entries, and report where time and effort went in a period, with deletions gated by explicit confirmation.",
+    "domains": ["api.singularity-app.com", "singularity-app.com"],
+    "configuration": {
+      "settings": ["singularity.timezone"],
+      "secrets": [
+        {
+          "name": "apiToken",
+          "ref": "secret://singularity/api-token",
+          "title": "API token",
+          "description": "SingularityApp REST API token (app settings → API). Used as a Bearer token for api.singularity-app.com.",
+          "required": true
+        }
+      ]
+    }
+  }
+}
